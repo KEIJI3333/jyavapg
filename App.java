@@ -18,6 +18,7 @@ public class App { // プログラムをまとめるクラス（コードのま�
                 todos.add("牛乳を買う"); // 1件目を追加します。
                 todos.add("卵を買う"); // 2件目を追加します。
                 todos.add("パンを買う"); // 3件目を追加します。
+                todos.add("寝る"); // 4件目を追加します。
                 String html = "<ul>"; // 箇条書きの始まりを書きます。
                 for (String todo : todos) { // 一覧から項目を1件ずつ取り出します。
                     html += "<li>" + todo + "</li>"; // 箇条書きに1項目を足します。
