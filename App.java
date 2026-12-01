@@ -4,6 +4,7 @@ public class App { // プログラムをまとめるクラス（コードのま�
     public static void main(String[] args) throws Exception { // 最初に実行する処理です。問題が起きたら Java に知らせます。
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0); // 8080 番で待ち受けるサーバーを用意します。
         server.createContext("/", exchange -> { // 「/」に来た要求への返事の仕方を、ここに直接書きます。
+            System.out.println("ハンドラが動いた");
             String message = "Hello, Server!"; // ブラウザへ返す文字列（文字の並び）を入れます。
             exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=UTF-8"); // 普通の文章で、文字の表し方は UTF-8 だと伝えます。
             byte[] body = message.getBytes("UTF-8"); // 文字を UTF-8 のルールで、送信用のデータに変えます。
