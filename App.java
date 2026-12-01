@@ -7,7 +7,9 @@ public class App { // プログラムをまとめるクラス（コードのま�
             String path = exchange.getRequestURI().getPath(); // アクセスされたパス（アドレスの /hello などの部分）を取り出します。
             String message;
             if (path.equals("/hello")) { // パスが「/hello」と同じかを調べます。
-                message = "こんにちは！";
+                String query = exchange.getRequestURI().getRawQuery(); // URL の「?」より後ろを取り出します。
+                String name = query.substring(5); // 先頭の「name=」の5文字を飛ばして、名前を取り出します。
+                message = "こんにちは、" + name + "さん！"; // あいさつと名前を「+」でつないで、返事を作ります。
             } else if (path.equals("/bye")) { // パスが「/bye」と同じかを調べます。
                 message = "さようなら！";
             } else if (path.equals("/menu")) {
