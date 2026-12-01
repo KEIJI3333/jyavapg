@@ -5,9 +5,15 @@ import java.nio.charset.StandardCharsets; // 文字の表し方に UTF-8 を指�
 import java.util.List; // 項目を順番に並べて扱うために使います。
 import java.util.ArrayList; // 項目をあとから追加できる一覧を作るために使います。
 public class App { // プログラムをまとめるクラス（コードのまとまり）です。
+    static List<Todo> todos = new ArrayList<>(); // ★変更 Todo をまとめて覚えておく一覧です。
+    static int nextId = 1; // ★変更 次に追加する Todo に付ける番号です。
+
     public static void main(String[] args) throws Exception { // 最初に実行する処理です。問題が起きたら Java に知らせます。
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0); // 8080 番で待ち受けるサーバーを用意します。
-        List<String> todos = new ArrayList<>(); // 追加した項目を覚えておく空の一覧を一度だけ作ります。
+        todos.add(new Todo(nextId++, "牛乳を買う")); // ★変更 番号を付けて1件目を追加します。
+        Todo egg = new Todo(nextId++, "卵を買う"); // ★変更 次の番号で2件目を作ります。
+        egg.setDone(true); // ★変更 2件目を完了にします。
+        todos.add(egg); // ★変更 2件目を一覧に追加します。
         server.createContext("/", exchange -> { // 「/」に来た要求への返事の仕方を、ここに直接書きます。
             String path = exchange.getRequestURI().getPath(); // アクセスされたパス（アドレスの /hello などの部分）を取り出します。
             String method = exchange.getRequestMethod(); // ページを開く GET か、入力を送る POST かを取り出します。
@@ -16,9 +22,10 @@ public class App { // プログラムをまとめるクラス（コードのま�
             if (path.equals("/add") && method.equals("POST")) { // 「/add」に入力が送られたかを調べます。
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8); // 送られた中身を UTF-8 で読み取ります。
                 String value = body.substring(5); // 先頭の「todo=」の5文字を飛ばして、入力された部分を取り出します。
-                String todo = URLDecoder.decode(value, StandardCharsets.UTF_8); // 送信用に変換された文字を元に戻します。
-                if (!todo.isEmpty()) { // 入力に文字があるときだけ追加します。
-                    todos.add(todo); // 入力された項目を一覧に足します。
+                String title = URLDecoder.decode(value, StandardCharsets.UTF_8); // ★変更 入力された文字を元に戻し、やることの名前にします。
+                if (!title.isEmpty()) { // ★変更 名前が空でないときだけ追加します。
+                    todos.add(new Todo(nextId, title)); // ★変更 今の番号と名前で Todo を作って追加します。
+                    nextId++; // ★変更 次に使う番号を1つ進めます。
                 } // 追加するかどうかの処理はここまでです。
                 exchange.getResponseHeaders().set("Location", "/"); // ブラウザに次に開く場所を伝えます。
                 exchange.sendResponseHeaders(303, -1); // 本文を付けず、指定した場所を開くようブラウザに伝えます。
@@ -27,21 +34,17 @@ public class App { // プログラムをまとめるクラス（コードのま�
             } else if (path.equals("/")) { // トップページを開いたかを調べます。
                 String html = "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
                 html += "<ul>"; // 入力欄の下に箇条書きの始まりを書きます。
-                for (String todo : todos) { // 一覧から項目を1件ずつ取り出します。
-                    html += "<li>" + todo + "</li>"; // 箇条書きに1項目を足します。
+                for (Todo todo : todos) { // ★変更 一覧から Todo を1件ずつ取り出します。
+                    String mark = ""; // ★変更 最初は印を空にしておきます。
+                    if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
+                        mark = " ✔"; // ★変更 終わっていたら印を付けます。
+                    } // ★変更 印を決める処理はここまでです。
+                    html += "<li>" + todo.getTitle() + mark + "</li>"; // ★変更 名前と印を箇条書きに足します。
                 } // すべての項目を足したら繰り返しを終えます。
                 html += "</ul>"; // 箇条書きの終わりを書きます。
                 message = html; // 組み立てた箇条書きを返す文章にします。
                 exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8"); // ブラウザに HTML として表示し、文字を UTF-8 で読むよう伝えます。
-            } else if (path.equals("/hello")) { // パスが「/hello」と同じかを調べます。
-                String query = exchange.getRequestURI().getRawQuery(); // URL の「?」より後ろを取り出します。
-                String name = query.substring(5); // 先頭の「name=」の5文字を飛ばして、名前を取り出します。
-                message = "こんにちは、" + name + "さん！"; // あいさつと名前を「+」でつないで、返事を作ります。
-            } else if (path.equals("/bye")) { // パスが「/bye」と同じかを調べます。
-                message = "さようなら！";
-            } else if (path.equals("/menu")) {
-                message = "今日の定食はカレー";
-            } else {
+            } else { // ★変更 「/add」への送信にも「/」にも当てはまらないときの返事です。
                 message = "ページが見つかりません";
             }
             byte[] body = message.getBytes("UTF-8"); // 文字を UTF-8 のルールで、送信用のデータに変えます。
@@ -53,3 +56,31 @@ public class App { // プログラムをまとめるクラス（コードのま�
         System.out.println("サーバー起動: http://localhost:8080 （止めるときは Ctrl+C）"); // ターミナル（コマンドを入力する画面）に起動を知らせます。
     } // 最初に実行する処理はここまでです。
 } // App クラスはここまでです。
+
+class Todo { // ★変更 1件分の番号、やること、完了状態をまとめます。
+    private final int id; // ★変更 Todo の番号です。
+    private final String title; // ★変更 やることの名前です。
+    private boolean done; // ★変更 終わったかどうかを覚えます。
+
+    Todo(int id, String title) { // ★変更 新しく作るときに番号と名前を受け取ります。
+        this.id = id; // ★変更 受け取った番号を覚えます。
+        this.title = title; // ★変更 受け取った名前を覚えます。
+        this.done = false; // ★変更 最初は終わっていない状態にします。
+    } // ★変更 新しく作るときの設定はここまでです。
+
+    int getId() { // ★変更 番号を読み出します。
+        return id; // ★変更 覚えている番号を返します。
+    } // ★変更 番号を読み出す処理はここまでです。
+
+    String getTitle() { // ★変更 名前を読み出します。
+        return title; // ★変更 覚えている名前を返します。
+    } // ★変更 名前を読み出す処理はここまでです。
+
+    boolean isDone() { // ★変更 終わったかどうかを読み出します。
+        return done; // ★変更 覚えている完了状態を返します。
+    } // ★変更 完了状態を読み出す処理はここまでです。
+
+    void setDone(boolean done) { // ★変更 完了状態の新しい値を受け取ります。
+        this.done = done; // ★変更 受け取った値で完了状態を書き換えます。
+    } // ★変更 完了状態を書き換える処理はここまでです。
+} // ★変更 Todo をまとめる部分はここまでです。
