@@ -10,6 +10,8 @@ public class App { // プログラムをまとめるクラス（コードのま�
                 message = "こんにちは！";
             } else if (path.equals("/bye")) { // パスが「/bye」と同じかを調べます。
                 message = "さようなら！";
+            } else if (path.equals("/menu")) {
+                message = "今日の定食はカレー";
             } else {
                 message = "ページが見つかりません";
             }
