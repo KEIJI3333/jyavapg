@@ -12,7 +12,7 @@ public class App { // プログラムをまとめるクラス（コードのま�
             exchange.getResponseBody().write(body); // 文章のデータをブラウザへ送ります。
             exchange.getResponseBody().close(); // 文章を送り終えたことを伝えます。
         }); // 「/」に来た要求への処理はここまでです。
-        server.start(); // ブラウザからの要求の待ち受けを始めます。
+        //server.start(); // ブラウザからの要求の待ち受けを始めます。
         System.out.println("サーバー起動: http://localhost:8080 （止めるときは Ctrl+C）"); // ターミナル（コマンドを入力する画面）に起動を知らせます。
     } // 最初に実行する処理はここまでです。
 } // App クラスはここまでです。
