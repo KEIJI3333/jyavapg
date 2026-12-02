@@ -63,16 +63,26 @@ public class App { // プログラムをまとめるクラス（コードのま�
                 exchange.close(); // ★追加 ブラウザへの返事を終えます。
                 return; // ★追加 ここでこのアクセスへの処理を終えます。
             } else if (path.equals("/")) { // トップページを開いたかを調べます。
-                String html = "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
-                html += "<ul>"; // 入力欄の下に箇条書きの始まりを書きます。
-                for (Todo todo : todos) { // ★変更 一覧から Todo を1件ずつ取り出します。
-                    String mark = ""; // ★変更 最初は印を空にしておきます。
-                    if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
-                        mark = " ✔"; // ★変更 終わっていたら印を付けます。
-                    } // ★変更 印を決める処理はここまでです。
-                    html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加 名前と印に、Todo の番号を入れた完了・削除のリンクを添えます。
-                } // すべての項目を足したら繰り返しを終えます。
-                html += "</ul>"; // 箇条書きの終わりを書きます。
+                String html = "<!doctype html><html lang='ja'><head><meta charset='UTF-8'>";
+                html += "<meta name='viewport' content='width=device-width, initial-scale=1'>"; // スマートフォンでも画面の幅に合わせます。
+                html += "<title>わたしのTodo</title>"; // ブラウザのタブに表示する名前です。
+                html += "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; }</style>";
+                html += "</head><body><h1>わたしのTodo</h1>"; // ページに見出しを表示します。
+                html += "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
+                if (todos.isEmpty()) { // 一覧にやることが1件もないかを調べます。
+                    html += "<p>やることは、いまゼロです</p>";
+                } else {
+                    html += "<ul>"; // 入力欄の下に箇条書きの始まりを書きます。
+                    for (Todo todo : todos) { // ★変更 一覧から Todo を1件ずつ取り出します。
+                        String mark = ""; // ★変更 最初は印を空にしておきます。
+                        if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
+                            mark = " ✔"; // ★変更 終わっていたら印を付けます。
+                        } // ★変更 印を決める処理はここまでです。
+                        html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加 名前と印に、Todo の番号を入れた完了・削除のリンクを添えます。
+                    } // すべての項目を足したら繰り返しを終えます。
+                    html += "</ul>"; // 箇条書きの終わりを書きます。
+                }
+                html += "</body></html>";
                 message = html; // 組み立てた箇条書きを返す文章にします。
                 exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8"); // ブラウザに HTML として表示し、文字を UTF-8 で読むよう伝えます。
             } else { // ★変更 「/add」への送信にも「/」にも当てはまらないときの返事です。
