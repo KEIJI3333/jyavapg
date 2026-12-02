@@ -31,6 +31,37 @@ public class App { // プログラムをまとめるクラス（コードのま�
                 exchange.sendResponseHeaders(303, -1); // 本文を付けず、指定した場所を開くようブラウザに伝えます。
                 exchange.close(); // ブラウザへの返事を終えます。
                 return; // ここでこのアクセスへの処理を終えます。
+            } else if (path.equals("/done") && method.equals("GET")) { // ★追加 「完了」のリンクが開かれたときの処理です。
+                String query = exchange.getRequestURI().getQuery(); // ★追加 アドレスの「?」の後ろを取り出します。
+                if (query != null && query.startsWith("id=") && query.length() > 3) { // ★追加 「id=」の後ろに文字があるかを調べます。
+                    try { // ★追加 番号への変換を試します。
+                        int id = Integer.parseInt(query.substring(3)); // ★追加 「id=」の後ろを整数に変えます。
+                        for (Todo todo : todos) { // ★追加 一覧の Todo を1件ずつ見ます。
+                            if (todo.getId() == id) { // ★追加 番号が一致するかを調べます。
+                                todo.setDone(true); // ★追加 この Todo を完了にします。
+                                break; // ★追加 一致する1件が見つかったので、繰り返しを終えます。
+                            } // ★追加 番号が一致したときの処理はここまでです。
+                        } // ★追加 一覧を調べる処理はここまでです。
+                    } catch (NumberFormatException e) { // ★追加 整数に変えられないときは、何も変えません。
+                    } // ★追加 番号を使った処理はここまでです。
+                } // ★追加 番号の指定があるときの処理はここまでです。
+                exchange.getResponseHeaders().set("Location", "/"); // ★追加 次に開く場所を一覧に指定します。
+                exchange.sendResponseHeaders(303, -1); // ★追加 指定した場所を開くようブラウザに伝えます。
+                exchange.close(); // ★追加 ブラウザへの返事を終えます。
+                return; // ★追加 ここでこのアクセスへの処理を終えます。
+            } else if (path.equals("/delete") && method.equals("GET")) { // ★追加 「削除」のリンクが開かれたときの処理です。
+                String query = exchange.getRequestURI().getQuery(); // ★追加 アドレスの「?」の後ろを取り出します。
+                if (query != null && query.startsWith("id=") && query.length() > 3) { // ★追加 「id=」の後ろに文字があるかを調べます。
+                    try { // ★追加 番号への変換を試します。
+                        int id = Integer.parseInt(query.substring(3)); // ★追加 「id=」の後ろを整数に変えます。
+                        todos.removeIf(todo -> todo.getId() == id); // ★追加 番号が一致する Todo を一覧から取り除きます。
+                    } catch (NumberFormatException e) { // ★追加 整数に変えられないときは、何も変えません。
+                    } // ★追加 番号を使った処理はここまでです。
+                } // ★追加 番号の指定があるときの処理はここまでです。
+                exchange.getResponseHeaders().set("Location", "/"); // ★追加 次に開く場所を一覧に指定します。
+                exchange.sendResponseHeaders(303, -1); // ★追加 指定した場所を開くようブラウザに伝えます。
+                exchange.close(); // ★追加 ブラウザへの返事を終えます。
+                return; // ★追加 ここでこのアクセスへの処理を終えます。
             } else if (path.equals("/")) { // トップページを開いたかを調べます。
                 String html = "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
                 html += "<ul>"; // 入力欄の下に箇条書きの始まりを書きます。
@@ -39,7 +70,7 @@ public class App { // プログラムをまとめるクラス（コードのま�
                     if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
                         mark = " ✔"; // ★変更 終わっていたら印を付けます。
                     } // ★変更 印を決める処理はここまでです。
-                    html += "<li>" + todo.getTitle() + mark + "</li>"; // ★変更 名前と印を箇条書きに足します。
+                    html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加 名前と印に、Todo の番号を入れた完了・削除のリンクを添えます。
                 } // すべての項目を足したら繰り返しを終えます。
                 html += "</ul>"; // 箇条書きの終わりを書きます。
                 message = html; // 組み立てた箇条書きを返す文章にします。
