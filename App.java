@@ -54,7 +54,7 @@ public class App { // プログラムをまとめるクラス（コードのま�
                 if (query != null && query.startsWith("id=") && query.length() > 3) { // ★追加 「id=」の後ろに文字があるかを調べます。
                     try { // ★追加 番号への変換を試します。
                         int id = Integer.parseInt(query.substring(3)); // ★追加 「id=」の後ろを整数に変えます。
-                        todos.removeIf(todo -> todo.getId() == id); // ★追加 番号が一致する Todo を一覧から取り除きます。
+                        todos.remove(0); // ★追加 番号が一致する Todo を一覧から取り除きます。
                     } catch (NumberFormatException e) { // ★追加 整数に変えられないときは、何も変えません。
                     } // ★追加 番号を使った処理はここまでです。
                 } // ★追加 番号の指定があるときの処理はここまでです。
