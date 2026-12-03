@@ -19,6 +19,11 @@ import java.util.Comparator;
 import java.util.stream.Collectors;
 public class App { // Todo アプリのサーバーとデータベース処理をまとめます。
     private static final String DATABASE_URL = "jdbc:sqlite:todos.db"; // 起動ディレクトリを基準に保存先を指定します。
+    private static final String PAGE_START = "<!doctype html><html lang='ja'><head><meta charset='UTF-8'>"
+            + "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+            + "<title>わたしのTodo</title>"
+            + "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; } ul { max-width: 36rem; margin: 1rem 0; padding-left: 1.5rem; font-size: 1rem; } li { margin: 0.35rem 0; }</style>"
+            + "</head><body><h1>わたしのTodo</h1>";
 
     public static void main(String[] args) throws Exception {
         initializeDatabase(); // サーバーを起動する前にテーブルを用意します。
@@ -95,6 +100,10 @@ public class App { // Todo アプリのサーバーとデータベース処理�
     private static void handleRequest(HttpExchange exchange) throws IOException, SQLException {
         String path = exchange.getRequestURI().getPath();
         String method = exchange.getRequestMethod();
+        if (path.equals("/edit") && (method.equals("GET") || method.equals("POST"))) {
+            handleEdit(exchange, method);
+            return;
+        }
         if (path.equals("/add") && method.equals("POST")) {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String title = URLDecoder.decode(body.substring(5), StandardCharsets.UTF_8);
@@ -156,11 +165,7 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                     : Comparator.comparingLong(Todo::getId).reversed();
             visibleTodos.sort(order); // 画面に表示する一覧だけを並べ替えます。
             long doneCount = todos.stream().filter(Todo::isDone).count(); // 絞り込み前の全件から完了数を数えます。
-            String html = "<!doctype html><html lang='ja'><head><meta charset='UTF-8'>";
-            html += "<meta name='viewport' content='width=device-width, initial-scale=1'>"; // スマートフォンでも画面の幅に合わせます。
-            html += "<title>わたしのTodo</title>"; // ブラウザのタブに表示する名前です。
-            html += "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; } ul { max-width: 36rem; margin: 1rem 0; padding-left: 1.5rem; font-size: 1rem; } li { margin: 0.35rem 0; }</style>";
-            html += "</head><body><h1>わたしのTodo</h1>"; // ページに見出しを表示します。
+            String html = PAGE_START;
             html += "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
             html += "<p><a href='/?filter=active&amp;sort=" + sort + "'>未完了</a> <a href='/?filter=done&amp;sort=" + sort
                     + "'>完了</a> <a href='/?filter=all&amp;sort=" + sort + "'>全部</a></p>";
@@ -174,7 +179,8 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                     if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
                         mark = " ✔"; // ★変更 終わっていたら印を付けます。
                     } // ★変更 印を決める処理はここまでです。
-                    html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加 名前と印に、Todo の番号を入れた完了・削除のリンクを添えます。
+                    html += "<li>" + escapeHtml(todo.getTitle()) + mark + " <a href='/done?id=" + todo.getId()
+                            + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a> <a href='/edit?id=" + todo.getId() + "'>編集</a></li>";
                 } // すべての項目を足したら繰り返しを終えます。
                 html += "</ul>"; // 箇条書きの終わりを書きます。
             }
@@ -189,6 +195,76 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         byte[] body = message.getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(200, body.length);
         exchange.getResponseBody().write(body);
+    }
+
+    private static void handleEdit(HttpExchange exchange, String method) throws IOException, SQLException {
+        String query = exchange.getRequestURI().getQuery();
+        if (query == null || !query.startsWith("id=")) {
+            exchange.sendResponseHeaders(400, -1);
+            return;
+        }
+        long id;
+        try {
+            id = Long.parseLong(query.substring(3));
+        } catch (NumberFormatException e) {
+            exchange.sendResponseHeaders(400, -1);
+            return;
+        }
+
+        if (method.equals("POST")) {
+            String form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (!form.startsWith("title=")) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            String title;
+            try {
+                title = URLDecoder.decode(form.substring("title=".length()), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            if (title.isEmpty()) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            try (Connection db = openDatabase();
+                 PreparedStatement update = db.prepareStatement("UPDATE todos SET title = ? WHERE id = ?")) {
+                update.setString(1, title);
+                update.setLong(2, id);
+                if (update.executeUpdate() == 0) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+            }
+            exchange.getResponseHeaders().set("Location", "/");
+            exchange.sendResponseHeaders(303, -1);
+            return;
+        }
+
+        String title;
+        try (Connection db = openDatabase();
+             PreparedStatement select = db.prepareStatement("SELECT title FROM todos WHERE id = ?")) {
+            select.setLong(1, id);
+            try (ResultSet row = select.executeQuery()) {
+                if (!row.next()) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+                title = row.getString("title");
+            }
+        }
+        String html = PAGE_START + "<h2>Todoを編集</h2><form method='post' action='/edit?id=" + id + "'>"
+                + "<label>タイトル <textarea name='title' required>\n" + escapeHtml(title) + "</textarea></label> "
+                + "<button>保存</button></form><p><a href='/'>一覧に戻る</a></p></body></html>";
+        byte[] body = html.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8");
+        exchange.sendResponseHeaders(200, body.length);
+        exchange.getResponseBody().write(body);
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static Connection openDatabase() throws SQLException {
