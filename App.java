@@ -13,6 +13,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List; // 項目を順番に並べて扱うために使います。
 import java.util.ArrayList; // 項目をあとから追加できる一覧を作るために使います。
 import java.util.Comparator;
@@ -106,11 +108,31 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         }
         if (path.equals("/add") && method.equals("POST")) {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            String title = URLDecoder.decode(body.substring(5), StandardCharsets.UTF_8);
+            String title = "";
+            String dueDate = "";
+            for (String field : body.split("&")) {
+                if (field.startsWith("todo=")) {
+                    title = URLDecoder.decode(field.substring("todo=".length()), StandardCharsets.UTF_8);
+                } else if (field.startsWith("dueDate=")) {
+                    dueDate = URLDecoder.decode(field.substring("dueDate=".length()), StandardCharsets.UTF_8);
+                }
+            }
             if (!title.isEmpty()) {
+                if (!dueDate.isEmpty()) {
+                    try {
+                        dueDate = LocalDate.parse(dueDate).toString(); // 実在する日付を ISO 形式で保存します。
+                    } catch (DateTimeParseException e) {
+                        byte[] message = "有効な締め切り日を入力してください。".getBytes(StandardCharsets.UTF_8);
+                        exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=UTF-8");
+                        exchange.sendResponseHeaders(400, message.length);
+                        exchange.getResponseBody().write(message);
+                        return;
+                    }
+                }
                 try (Connection db = openDatabase();
-                     PreparedStatement insert = db.prepareStatement("INSERT INTO todos (title) VALUES (?)")) {
+                     PreparedStatement insert = db.prepareStatement("INSERT INTO todos (title, due_date) VALUES (?, ?)")) {
                     insert.setString(1, title); // 入力されたタイトルを SQL の値として渡します。
+                    insert.setString(2, dueDate.isEmpty() ? null : dueDate); // 日付が空なら SQLite には NULL を保存します。
                     insert.executeUpdate(); // SQLite が ID を割り当てます。
                 }
             }
@@ -166,7 +188,8 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             visibleTodos.sort(order); // 画面に表示する一覧だけを並べ替えます。
             long doneCount = todos.stream().filter(Todo::isDone).count(); // 絞り込み前の全件から完了数を数えます。
             String html = PAGE_START;
-            html += "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
+            html += "<form method='post' action='/add'><input name='todo'> "
+                    + "<label>締め切り日 <input type='date' name='dueDate'></label> <button>追加</button></form>";
             html += "<p><a href='/?filter=active&amp;sort=" + sort + "'>未完了</a> <a href='/?filter=done&amp;sort=" + sort
                     + "'>完了</a> <a href='/?filter=all&amp;sort=" + sort + "'>全部</a></p>";
             html += "<p><a href='/?filter=" + filter + "&amp;sort=new'>新しい順</a> <a href='/?filter=" + filter + "&amp;sort=name'>名前順</a></p>";
@@ -179,7 +202,8 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                     if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
                         mark = " ✔"; // ★変更 終わっていたら印を付けます。
                     } // ★変更 印を決める処理はここまでです。
-                    html += "<li>" + escapeHtml(todo.getTitle()) + mark + " <a href='/done?id=" + todo.getId()
+                    String dueDate = todo.getDueDate() == null ? "未設定" : escapeHtml(todo.getDueDate());
+                    html += "<li>" + escapeHtml(todo.getTitle()) + mark + "（締め切り日: " + dueDate + "） <a href='/done?id=" + todo.getId()
                             + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a> <a href='/edit?id=" + todo.getId() + "'>編集</a></li>";
                 } // すべての項目を足したら繰り返しを終えます。
                 html += "</ul>"; // 箇条書きの終わりを書きます。
@@ -285,10 +309,20 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                             CREATE TABLE todos (
                                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                                 done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
-                                title TEXT NOT NULL
+                                title TEXT NOT NULL,
+                                due_date TEXT
                             )
                             """);
                     importCsv(db);
+                } else {
+                    boolean hasDueDate;
+                    try (ResultSet rows = sql.executeQuery(
+                            "SELECT 1 FROM pragma_table_info('todos') WHERE name = 'due_date' COLLATE NOCASE")) {
+                        hasDueDate = rows.next();
+                    }
+                    if (!hasDueDate) {
+                        sql.executeUpdate("ALTER TABLE todos ADD COLUMN due_date TEXT"); // 既存の行を残したまま列だけ足します。
+                    }
                 }
                 db.commit();
             } catch (SQLException | IOException | RuntimeException e) {
@@ -327,9 +361,9 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         List<Todo> todos = new ArrayList<>();
         try (Connection db = openDatabase();
              Statement sql = db.createStatement();
-             ResultSet rows = sql.executeQuery("SELECT id, done, title FROM todos ORDER BY id")) {
+             ResultSet rows = sql.executeQuery("SELECT id, done, title, due_date FROM todos ORDER BY id")) {
             while (rows.next()) {
-                Todo todo = new Todo(rows.getLong("id"), rows.getString("title"));
+                Todo todo = new Todo(rows.getLong("id"), rows.getString("title"), rows.getString("due_date"));
                 todo.setDone(rows.getInt("done") == 1);
                 todos.add(todo);
             }
@@ -342,10 +376,12 @@ class Todo { // ★変更 1件分の番号、やること、完了状態をま�
     private final long id; // Todo の番号です。
     private final String title; // ★変更 やることの名前です。
     private boolean done; // ★変更 終わったかどうかを覚えます。
+    private final String dueDate; // 未設定の場合は null です。
 
-    Todo(long id, String title) { // 新しく作るときに番号と名前を受け取ります。
+    Todo(long id, String title, String dueDate) { // 新しく作るときに番号、名前、締め切り日を受け取ります。
         this.id = id; // ★変更 受け取った番号を覚えます。
         this.title = title; // ★変更 受け取った名前を覚えます。
+        this.dueDate = dueDate;
         this.done = false; // ★変更 最初は終わっていない状態にします。
     } // ★変更 新しく作るときの設定はここまでです。
 
@@ -356,6 +392,10 @@ class Todo { // ★変更 1件分の番号、やること、完了状態をま�
     String getTitle() { // ★変更 名前を読み出します。
         return title; // ★変更 覚えている名前を返します。
     } // ★変更 名前を読み出す処理はここまでです。
+
+    String getDueDate() {
+        return dueDate;
+    }
 
     boolean isDone() { // ★変更 終わったかどうかを読み出します。
         return done; // ★変更 覚えている完了状態を返します。
