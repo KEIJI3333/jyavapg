@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List; // 項目を順番に並べて扱うために使います。
 import java.util.ArrayList; // 項目をあとから追加できる一覧を作るために使います。
+import java.util.Comparator;
 import java.util.stream.Collectors;
 public class App { // Todo アプリのサーバーとデータベース処理をまとめます。
     private static final String DATABASE_URL = "jdbc:sqlite:todos.db"; // 起動ディレクトリを基準に保存先を指定します。
@@ -131,12 +132,29 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         String message;
         if (path.equals("/")) {
             List<Todo> todos = readTodos(); // 一覧を表示するたびに SQLite から全件を取得します。
-            String query = exchange.getRequestURI().getQuery(); // URL の「?」以降から表示条件を受け取ります。
-            List<Todo> visibleTodos = switch (query == null ? "" : query) {
-                case "filter=active" -> todos.stream().filter(todo -> !todo.isDone()).collect(Collectors.toList());
-                case "filter=done" -> todos.stream().filter(Todo::isDone).collect(Collectors.toList());
-                default -> todos;
+            String query = exchange.getRequestURI().getRawQuery(); // URL の「?」以降から表示条件と並び順を受け取ります。
+            String filter = "all";
+            String sort = "new";
+            if (query != null) {
+                for (String parameter : query.split("&")) {
+                    switch (parameter) {
+                        case "filter=active" -> filter = "active";
+                        case "filter=done" -> filter = "done";
+                        case "filter=all" -> filter = "all";
+                        case "sort=name" -> sort = "name";
+                        case "sort=new" -> sort = "new";
+                    }
+                }
+            }
+            List<Todo> visibleTodos = switch (filter) {
+                case "active" -> todos.stream().filter(todo -> !todo.isDone()).collect(Collectors.toCollection(ArrayList::new));
+                case "done" -> todos.stream().filter(Todo::isDone).collect(Collectors.toCollection(ArrayList::new));
+                default -> new ArrayList<>(todos);
             };
+            Comparator<Todo> order = sort.equals("name")
+                    ? Comparator.comparing(Todo::getTitle)
+                    : Comparator.comparingLong(Todo::getId).reversed();
+            visibleTodos.sort(order); // 画面に表示する一覧だけを並べ替えます。
             long doneCount = todos.stream().filter(Todo::isDone).count(); // 絞り込み前の全件から完了数を数えます。
             String html = "<!doctype html><html lang='ja'><head><meta charset='UTF-8'>";
             html += "<meta name='viewport' content='width=device-width, initial-scale=1'>"; // スマートフォンでも画面の幅に合わせます。
@@ -144,7 +162,9 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             html += "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; } ul { max-width: 36rem; margin: 1rem 0; padding-left: 1.5rem; font-size: 1rem; } li { margin: 0.35rem 0; }</style>";
             html += "</head><body><h1>わたしのTodo</h1>"; // ページに見出しを表示します。
             html += "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
-            html += "<p><a href='/?filter=active'>未完了</a> <a href='/?filter=done'>完了</a> <a href='/?filter=all'>全部</a></p>";
+            html += "<p><a href='/?filter=active&amp;sort=" + sort + "'>未完了</a> <a href='/?filter=done&amp;sort=" + sort
+                    + "'>完了</a> <a href='/?filter=all&amp;sort=" + sort + "'>全部</a></p>";
+            html += "<p><a href='/?filter=" + filter + "&amp;sort=new'>新しい順</a> <a href='/?filter=" + filter + "&amp;sort=name'>名前順</a></p>";
             if (visibleTodos.isEmpty()) { // 表示条件に合う Todo があるかを調べます。
                 html += todos.isEmpty() ? "<p>やることは、いまゼロです</p>" : "<p>該当するTodoはありません</p>";
             } else {
