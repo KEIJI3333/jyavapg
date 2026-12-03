@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List; // 項目を順番に並べて扱うために使います。
 import java.util.ArrayList; // 項目をあとから追加できる一覧を作るために使います。
+import java.util.stream.Collectors;
 public class App { // Todo アプリのサーバーとデータベース処理をまとめます。
     private static final String DATABASE_URL = "jdbc:sqlite:todos.db"; // 起動ディレクトリを基準に保存先を指定します。
 
@@ -130,21 +131,27 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         String message;
         if (path.equals("/")) {
             List<Todo> todos = readTodos(); // 一覧を表示するたびに SQLite から全件を取得します。
+            String query = exchange.getRequestURI().getQuery(); // URL の「?」以降から表示条件を受け取ります。
+            List<Todo> visibleTodos = switch (query == null ? "" : query) {
+                case "filter=active" -> todos.stream().filter(todo -> !todo.isDone()).collect(Collectors.toList());
+                case "filter=done" -> todos.stream().filter(Todo::isDone).collect(Collectors.toList());
+                default -> todos;
+            };
+            long doneCount = todos.stream().filter(Todo::isDone).count(); // 絞り込み前の全件から完了数を数えます。
             String html = "<!doctype html><html lang='ja'><head><meta charset='UTF-8'>";
             html += "<meta name='viewport' content='width=device-width, initial-scale=1'>"; // スマートフォンでも画面の幅に合わせます。
             html += "<title>わたしのTodo</title>"; // ブラウザのタブに表示する名前です。
             html += "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; } ul { max-width: 36rem; margin: 1rem 0; padding-left: 1.5rem; font-size: 1rem; } li { margin: 0.35rem 0; }</style>";
             html += "</head><body><h1>わたしのTodo</h1>"; // ページに見出しを表示します。
             html += "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
-            int doneCount = 0; // 完了した Todo の件数を数えます。
-            if (todos.isEmpty()) { // 一覧にやることが1件もないかを調べます。
-                html += "<p>やることは、いまゼロです</p>";
+            html += "<p><a href='/?filter=active'>未完了</a> <a href='/?filter=done'>完了</a> <a href='/?filter=all'>全部</a></p>";
+            if (visibleTodos.isEmpty()) { // 表示条件に合う Todo があるかを調べます。
+                html += todos.isEmpty() ? "<p>やることは、いまゼロです</p>" : "<p>該当するTodoはありません</p>";
             } else {
                 html += "<ul>"; // 入力欄の下に箇条書きの始まりを書きます。
-                for (Todo todo : todos) { // ★変更 一覧から Todo を1件ずつ取り出します。
+                for (Todo todo : visibleTodos) { // 表示条件に合う Todo を1件ずつ取り出します。
                     String mark = ""; // ★変更 最初は印を空にしておきます。
                     if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
-                        doneCount++; // 完了した Todo を1件数えます。
                         mark = " ✔"; // ★変更 終わっていたら印を付けます。
                     } // ★変更 印を決める処理はここまでです。
                     html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加 名前と印に、Todo の番号を入れた完了・削除のリンクを添えます。
