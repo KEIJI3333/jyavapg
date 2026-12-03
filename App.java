@@ -111,11 +111,14 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String title = "";
             String dueDate = "";
+            String category = "";
             for (String field : body.split("&")) {
                 if (field.startsWith("todo=")) {
                     title = URLDecoder.decode(field.substring("todo=".length()), StandardCharsets.UTF_8);
                 } else if (field.startsWith("dueDate=")) {
                     dueDate = URLDecoder.decode(field.substring("dueDate=".length()), StandardCharsets.UTF_8);
+                } else if (field.startsWith("category=")) {
+                    category = URLDecoder.decode(field.substring("category=".length()), StandardCharsets.UTF_8).strip();
                 }
             }
             if (!title.isEmpty()) {
@@ -131,9 +134,10 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                     }
                 }
                 try (Connection db = openDatabase();
-                     PreparedStatement insert = db.prepareStatement("INSERT INTO todos (title, due_date) VALUES (?, ?)")) {
+                     PreparedStatement insert = db.prepareStatement("INSERT INTO todos (title, due_date, category) VALUES (?, ?, ?)")) {
                     insert.setString(1, title); // 入力されたタイトルを SQL の値として渡します。
                     insert.setString(2, dueDate.isEmpty() ? null : dueDate); // 日付が空なら SQLite には NULL を保存します。
+                    insert.setString(3, category.isEmpty() ? null : category); // カテゴリが空なら未分類として保存します。
                     insert.executeUpdate(); // SQLite が ID を割り当てます。
                 }
             }
@@ -168,6 +172,7 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             String filter = "all";
             String sort = "new";
             String keyword = "";
+            String categoryFilter = null; // 指定がなければすべてのカテゴリを表示します。
             if (query != null) {
                 for (String parameter : query.split("&")) {
                     switch (parameter) {
@@ -179,6 +184,8 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                         default -> {
                             if (parameter.startsWith("q=")) {
                                 keyword = URLDecoder.decode(parameter.substring(2), StandardCharsets.UTF_8);
+                            } else if (parameter.startsWith("category=")) {
+                                categoryFilter = URLDecoder.decode(parameter.substring("category=".length()), StandardCharsets.UTF_8);
                             }
                         }
                     }
@@ -191,6 +198,11 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             };
             String searchKeyword = keyword;
             visibleTodos.removeIf(todo -> !todo.getTitle().contains(searchKeyword)); // 空欄なら全タイトルが一致します。
+            String selectedCategory = categoryFilter;
+            if (selectedCategory != null) {
+                visibleTodos.removeIf(todo -> selectedCategory.isEmpty()
+                        ? todo.getCategory() != null : !selectedCategory.equals(todo.getCategory()));
+            }
             Comparator<Todo> order = sort.equals("name")
                     ? Comparator.comparing(Todo::getTitle)
                     : Comparator.comparingLong(Todo::getId).reversed();
@@ -198,12 +210,31 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             long doneCount = todos.stream().filter(Todo::isDone).count(); // 絞り込み前の全件から完了数を数えます。
             String html = PAGE_START;
             html += "<form method='post' action='/add'><input name='todo'> "
-                    + "<label>締め切り日 <input type='date' name='dueDate'></label> <button>追加</button></form>";
+                    + "<label>締め切り日 <input type='date' name='dueDate'></label> "
+                    + "<label>カテゴリ <input name='category'></label> <button>追加</button></form>";
             html += "<form method='get' action='/search'><label>キーワード <input type='search' name='q' value=\""
                     + escapeHtml(searchKeyword).replace("\"", "&quot;") + "\"></label> "
-                    + "<input type='hidden' name='filter' value='" + filter + "'><input type='hidden' name='sort' value='" + sort
-                    + "'><button>検索</button></form>";
+                    + "<input type='hidden' name='filter' value='" + filter + "'><input type='hidden' name='sort' value='" + sort + "'>";
+            if (selectedCategory != null) {
+                html += "<input type='hidden' name='category' value=\"" + escapeHtml(selectedCategory).replace("\"", "&quot;") + "\">";
+            }
+            html += "<button>検索</button></form>";
             String listUrl = searchKeyword.isEmpty() ? "/?" : "/search?q=" + URLEncoder.encode(searchKeyword, StandardCharsets.UTF_8) + "&amp;";
+            String categoryUrl = listUrl + "filter=" + filter + "&amp;sort=" + sort;
+            html += "<p>カテゴリ: <a href='" + categoryUrl + "'>全部</a>";
+            List<String> categories = todos.stream().map(Todo::getCategory).filter(category -> category != null)
+                    .distinct().sorted().collect(Collectors.toList());
+            for (String category : categories) {
+                html += " <a href='" + categoryUrl + "&amp;category=" + URLEncoder.encode(category, StandardCharsets.UTF_8)
+                        + "'>" + escapeHtml(category) + "</a>";
+            }
+            if (todos.stream().anyMatch(todo -> todo.getCategory() == null)) {
+                html += " <a href='" + categoryUrl + "&amp;category='>未分類</a>";
+            }
+            html += "</p>";
+            if (selectedCategory != null) {
+                listUrl += "category=" + URLEncoder.encode(selectedCategory, StandardCharsets.UTF_8) + "&amp;";
+            }
             html += "<p><a href='" + listUrl + "filter=active&amp;sort=" + sort + "'>未完了</a> <a href='" + listUrl + "filter=done&amp;sort=" + sort
                     + "'>完了</a> <a href='" + listUrl + "filter=all&amp;sort=" + sort + "'>全部</a></p>";
             html += "<p><a href='" + listUrl + "filter=" + filter + "&amp;sort=new'>新しい順</a> <a href='" + listUrl + "filter=" + filter + "&amp;sort=name'>名前順</a></p>";
@@ -217,7 +248,8 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                         mark = " ✔"; // ★変更 終わっていたら印を付けます。
                     } // ★変更 印を決める処理はここまでです。
                     String dueDate = todo.getDueDate() == null ? "未設定" : escapeHtml(todo.getDueDate());
-                    html += "<li>" + escapeHtml(todo.getTitle()) + mark + "（締め切り日: " + dueDate + "） <a href='/done?id=" + todo.getId()
+                    String category = todo.getCategory() == null ? "未分類" : escapeHtml(todo.getCategory());
+                    html += "<li>" + escapeHtml(todo.getTitle()) + mark + "（締め切り日: " + dueDate + "、カテゴリ: " + category + "） <a href='/done?id=" + todo.getId()
                             + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a> <a href='/edit?id=" + todo.getId() + "'>編集</a></li>";
                 } // すべての項目を足したら繰り返しを終えます。
                 html += "</ul>"; // 箇条書きの終わりを書きます。
@@ -324,18 +356,26 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                                 done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
                                 title TEXT NOT NULL,
-                                due_date TEXT
+                                due_date TEXT,
+                                category TEXT
                             )
                             """);
                     importCsv(db);
                 } else {
-                    boolean hasDueDate;
-                    try (ResultSet rows = sql.executeQuery(
-                            "SELECT 1 FROM pragma_table_info('todos') WHERE name = 'due_date' COLLATE NOCASE")) {
-                        hasDueDate = rows.next();
+                    boolean hasDueDate = false;
+                    boolean hasCategory = false;
+                    try (ResultSet rows = sql.executeQuery("PRAGMA table_info(todos)")) {
+                        while (rows.next()) {
+                            String column = rows.getString("name");
+                            hasDueDate |= "due_date".equalsIgnoreCase(column);
+                            hasCategory |= "category".equalsIgnoreCase(column);
+                        }
                     }
                     if (!hasDueDate) {
                         sql.executeUpdate("ALTER TABLE todos ADD COLUMN due_date TEXT"); // 既存の行を残したまま列だけ足します。
+                    }
+                    if (!hasCategory) {
+                        sql.executeUpdate("ALTER TABLE todos ADD COLUMN category TEXT");
                     }
                 }
                 db.commit();
@@ -375,9 +415,9 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         List<Todo> todos = new ArrayList<>();
         try (Connection db = openDatabase();
              Statement sql = db.createStatement();
-             ResultSet rows = sql.executeQuery("SELECT id, done, title, due_date FROM todos ORDER BY id")) {
+             ResultSet rows = sql.executeQuery("SELECT id, done, title, due_date, category FROM todos ORDER BY id")) {
             while (rows.next()) {
-                Todo todo = new Todo(rows.getLong("id"), rows.getString("title"), rows.getString("due_date"));
+                Todo todo = new Todo(rows.getLong("id"), rows.getString("title"), rows.getString("due_date"), rows.getString("category"));
                 todo.setDone(rows.getInt("done") == 1);
                 todos.add(todo);
             }
@@ -391,11 +431,13 @@ class Todo { // ★変更 1件分の番号、やること、完了状態をま�
     private final String title; // ★変更 やることの名前です。
     private boolean done; // ★変更 終わったかどうかを覚えます。
     private final String dueDate; // 未設定の場合は null です。
+    private final String category; // 未分類の場合は null です。
 
-    Todo(long id, String title, String dueDate) { // 新しく作るときに番号、名前、締め切り日を受け取ります。
+    Todo(long id, String title, String dueDate, String category) {
         this.id = id; // ★変更 受け取った番号を覚えます。
         this.title = title; // ★変更 受け取った名前を覚えます。
         this.dueDate = dueDate;
+        this.category = category;
         this.done = false; // ★変更 最初は終わっていない状態にします。
     } // ★変更 新しく作るときの設定はここまでです。
 
@@ -409,6 +451,10 @@ class Todo { // ★変更 1件分の番号、やること、完了状態をま�
 
     String getDueDate() {
         return dueDate;
+    }
+
+    String getCategory() {
+        return category;
     }
 
     boolean isDone() { // ★変更 終わったかどうかを読み出します。
