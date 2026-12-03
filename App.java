@@ -107,6 +107,17 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             handleEdit(exchange, method);
             return;
         }
+        if (path.equals("/delete-completed") && method.equals("POST")) {
+            String confirmation = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (confirmation.equals("confirm=yes")) {
+                try (Connection db = openDatabase(); Statement sql = db.createStatement()) {
+                    sql.executeUpdate("DELETE FROM todos WHERE done = 1"); // 表示条件にかかわらず、完了済みだけを削除します。
+                }
+            }
+            exchange.getResponseHeaders().set("Location", "/");
+            exchange.sendResponseHeaders(303, -1);
+            return;
+        }
         if (path.equals("/add") && method.equals("POST")) {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String title = "";
@@ -166,7 +177,12 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         }
 
         String message;
-        if (path.equals("/") || (path.equals("/search") && method.equals("GET"))) {
+        if (path.equals("/delete-completed") && method.equals("GET")) {
+            message = PAGE_START + "<h2>完了済みを一括削除</h2><p>完了済みの Todo をすべて削除しますか？</p>"
+                    + "<form method='post' action='/delete-completed'>"
+                    + "<button type='submit' name='confirm' value='yes'>OK</button> <a href='/'>キャンセル</a></form></body></html>";
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8");
+        } else if (path.equals("/") || (path.equals("/search") && method.equals("GET"))) {
             List<Todo> todos = readTodos(); // 一覧を表示するたびに SQLite から全件を取得します。
             String query = exchange.getRequestURI().getRawQuery(); // URL の「?」以降から検索キーワードや表示条件を受け取ります。
             String filter = "all";
@@ -255,6 +271,7 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                 html += "</ul>"; // 箇条書きの終わりを書きます。
             }
             html += "<p>" + todos.size() + "件中" + doneCount + "件 完了</p>"; // 一覧の下に合計と完了の件数を表示します。
+            html += "<form method='get' action='/delete-completed'><button type='submit'>完了済みを一括削除</button></form>";
             html += "</body></html>";
             message = html;
             exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8");
