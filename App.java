@@ -133,7 +133,7 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             String html = "<!doctype html><html lang='ja'><head><meta charset='UTF-8'>";
             html += "<meta name='viewport' content='width=device-width, initial-scale=1'>"; // スマートフォンでも画面の幅に合わせます。
             html += "<title>わたしのTodo</title>"; // ブラウザのタブに表示する名前です。
-            html += "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; }</style>";
+            html += "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; } ul { max-width: 36rem; margin: 1rem 0; padding-left: 1.5rem; font-size: 1rem; } li { margin: 0.35rem 0; }</style>";
             html += "</head><body><h1>わたしのTodo</h1>"; // ページに見出しを表示します。
             html += "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
             int doneCount = 0; // 完了した Todo の件数を数えます。
