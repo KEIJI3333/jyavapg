@@ -136,6 +136,7 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             html += "<style>body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; } h1 { font-size: 1.5rem; }</style>";
             html += "</head><body><h1>わたしのTodo</h1>"; // ページに見出しを表示します。
             html += "<form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // 入力欄と追加ボタンを作ります。
+            int doneCount = 0; // 完了した Todo の件数を数えます。
             if (todos.isEmpty()) { // 一覧にやることが1件もないかを調べます。
                 html += "<p>やることは、いまゼロです</p>";
             } else {
@@ -143,12 +144,14 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                 for (Todo todo : todos) { // ★変更 一覧から Todo を1件ずつ取り出します。
                     String mark = ""; // ★変更 最初は印を空にしておきます。
                     if (todo.isDone()) { // ★変更 終わった Todo かを調べます。
+                        doneCount++; // 完了した Todo を1件数えます。
                         mark = " ✔"; // ★変更 終わっていたら印を付けます。
                     } // ★変更 印を決める処理はここまでです。
                     html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加 名前と印に、Todo の番号を入れた完了・削除のリンクを添えます。
                 } // すべての項目を足したら繰り返しを終えます。
                 html += "</ul>"; // 箇条書きの終わりを書きます。
             }
+            html += "<p>" + todos.size() + "件中" + doneCount + "件 完了</p>"; // 一覧の下に合計と完了の件数を表示します。
             html += "</body></html>";
             message = html;
             exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8");
