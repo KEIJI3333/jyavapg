@@ -3,6 +3,7 @@ import com.sun.net.httpserver.HttpServer; // ブラウザからの要求を受�
 import java.io.IOException; // 読み書きに失敗したときの例外を扱います。
 import java.net.InetSocketAddress; // 通信の窓口となる番号（ポート）を指定するために使います。
 import java.net.URLDecoder; // 入力欄から送られた文字を元に戻すために使います。
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets; // 文字の表し方に UTF-8 を指定するために使います。
 import java.nio.file.Files; // ファイルの読み書きと置き換えに使います。
 import java.nio.file.NoSuchFileException; // 保存ファイルがまだない場合を判別します。
@@ -161,11 +162,12 @@ public class App { // Todo アプリのサーバーとデータベース処理�
         }
 
         String message;
-        if (path.equals("/")) {
+        if (path.equals("/") || (path.equals("/search") && method.equals("GET"))) {
             List<Todo> todos = readTodos(); // 一覧を表示するたびに SQLite から全件を取得します。
-            String query = exchange.getRequestURI().getRawQuery(); // URL の「?」以降から表示条件と並び順を受け取ります。
+            String query = exchange.getRequestURI().getRawQuery(); // URL の「?」以降から検索キーワードや表示条件を受け取ります。
             String filter = "all";
             String sort = "new";
+            String keyword = "";
             if (query != null) {
                 for (String parameter : query.split("&")) {
                     switch (parameter) {
@@ -174,6 +176,11 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                         case "filter=all" -> filter = "all";
                         case "sort=name" -> sort = "name";
                         case "sort=new" -> sort = "new";
+                        default -> {
+                            if (parameter.startsWith("q=")) {
+                                keyword = URLDecoder.decode(parameter.substring(2), StandardCharsets.UTF_8);
+                            }
+                        }
                     }
                 }
             }
@@ -182,6 +189,8 @@ public class App { // Todo アプリのサーバーとデータベース処理�
                 case "done" -> todos.stream().filter(Todo::isDone).collect(Collectors.toCollection(ArrayList::new));
                 default -> new ArrayList<>(todos);
             };
+            String searchKeyword = keyword;
+            visibleTodos.removeIf(todo -> !todo.getTitle().contains(searchKeyword)); // 空欄なら全タイトルが一致します。
             Comparator<Todo> order = sort.equals("name")
                     ? Comparator.comparing(Todo::getTitle)
                     : Comparator.comparingLong(Todo::getId).reversed();
@@ -190,9 +199,14 @@ public class App { // Todo アプリのサーバーとデータベース処理�
             String html = PAGE_START;
             html += "<form method='post' action='/add'><input name='todo'> "
                     + "<label>締め切り日 <input type='date' name='dueDate'></label> <button>追加</button></form>";
-            html += "<p><a href='/?filter=active&amp;sort=" + sort + "'>未完了</a> <a href='/?filter=done&amp;sort=" + sort
-                    + "'>完了</a> <a href='/?filter=all&amp;sort=" + sort + "'>全部</a></p>";
-            html += "<p><a href='/?filter=" + filter + "&amp;sort=new'>新しい順</a> <a href='/?filter=" + filter + "&amp;sort=name'>名前順</a></p>";
+            html += "<form method='get' action='/search'><label>キーワード <input type='search' name='q' value=\""
+                    + escapeHtml(searchKeyword).replace("\"", "&quot;") + "\"></label> "
+                    + "<input type='hidden' name='filter' value='" + filter + "'><input type='hidden' name='sort' value='" + sort
+                    + "'><button>検索</button></form>";
+            String listUrl = searchKeyword.isEmpty() ? "/?" : "/search?q=" + URLEncoder.encode(searchKeyword, StandardCharsets.UTF_8) + "&amp;";
+            html += "<p><a href='" + listUrl + "filter=active&amp;sort=" + sort + "'>未完了</a> <a href='" + listUrl + "filter=done&amp;sort=" + sort
+                    + "'>完了</a> <a href='" + listUrl + "filter=all&amp;sort=" + sort + "'>全部</a></p>";
+            html += "<p><a href='" + listUrl + "filter=" + filter + "&amp;sort=new'>新しい順</a> <a href='" + listUrl + "filter=" + filter + "&amp;sort=name'>名前順</a></p>";
             if (visibleTodos.isEmpty()) { // 表示条件に合う Todo があるかを調べます。
                 html += todos.isEmpty() ? "<p>やることは、いまゼロです</p>" : "<p>該当するTodoはありません</p>";
             } else {
